@@ -693,6 +693,7 @@ describe('CherryCloudService', () => {
       expect(result).toMatchObject({
         entitledModelIds: ['cherryai-subscription::guest-model'],
         freeModelIds: ['cherryai-subscription::guest-model'],
+        defaultModelId: null,
         availableModelIds: {
           agent: ['cherryai-subscription::guest-model'],
           general: ['cherryai-subscription::guest-model']
@@ -1338,6 +1339,7 @@ describe('CherryCloudService', () => {
     await expect(service['syncEntitledModels']()).resolves.toEqual({
       entitledModelIds: ['cherryai-subscription::deepseek-free', 'cherryai-subscription::deepseek-go'],
       freeModelIds: ['cherryai-subscription::deepseek-free'],
+      defaultModelId: null,
       availableModelIds: {
         agent: ['cherryai-subscription::deepseek-free', 'cherryai-subscription::deepseek-go'],
         general: ['cherryai-subscription::deepseek-go']
@@ -1590,6 +1592,7 @@ describe('CherryCloudService', () => {
     await expect(service['syncEntitledModels']()).resolves.toEqual({
       entitledModelIds: ['cherryai-subscription::deepseek-free'],
       freeModelIds: ['cherryai-subscription::deepseek-free'],
+      defaultModelId: null,
       availableModelIds: {
         agent: ['cherryai-subscription::deepseek-free'],
         general: []
@@ -1601,6 +1604,21 @@ describe('CherryCloudService', () => {
     })
     expect(mocks.modelCreate).not.toHaveBeenCalled()
     expect(mocks.modelBulkUpdate).not.toHaveBeenCalled()
+  })
+
+  it('reports the catalog default only when the account can use it', async () => {
+    const service = await createSignedInService()
+    const markDefault = (id: string) => ({
+      data: cloudModelCatalog.data.map((model) => ({ ...model, is_default: model.id === id }))
+    })
+
+    mockModelSync(accountSnapshot, markDefault('deepseek-go'))
+    await expect(service['syncEntitledModels']()).resolves.toMatchObject({
+      defaultModelId: 'cherryai-subscription::deepseek-go'
+    })
+
+    mockModelSync(accountSnapshot, markDefault('deepseek-inactive'))
+    await expect(service['syncEntitledModels']()).resolves.toMatchObject({ defaultModelId: null })
   })
 
   it('serves authorized AMD models without a plan and offers unauthorized ones as locked previews', async () => {
@@ -1624,6 +1642,7 @@ describe('CherryCloudService', () => {
     await expect(service['syncEntitledModels']()).resolves.toEqual({
       entitledModelIds: ['cherryai-subscription::amd/linked'],
       freeModelIds: ['cherryai-subscription::amd/linked'],
+      defaultModelId: null,
       availableModelIds: { agent: [], general: ['cherryai-subscription::amd/linked'] },
       quotaExhaustedModelIds: [],
       amdActivationRequiredModels: [
@@ -1691,6 +1710,7 @@ describe('CherryCloudService', () => {
     await expect(service.syncEntitledModelsIfStale()).resolves.toEqual({
       entitledModelIds: [],
       freeModelIds: [],
+      defaultModelId: null,
       availableModelIds: { agent: [], general: [] },
       quotaExhaustedModelIds: [],
       amdActivationRequiredModels: [],
@@ -1728,6 +1748,7 @@ describe('CherryCloudService', () => {
       await expect(service.syncEntitledModelsIfStale()).resolves.toEqual({
         entitledModelIds: ['cherryai-subscription::deepseek-free', 'cherryai-subscription::deepseek-go'],
         freeModelIds: ['cherryai-subscription::deepseek-free'],
+        defaultModelId: null,
         availableModelIds: {
           agent: ['cherryai-subscription::deepseek-free', 'cherryai-subscription::deepseek-go'],
           general: ['cherryai-subscription::deepseek-go']
