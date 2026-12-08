@@ -689,7 +689,7 @@ export const overrides = [
     }
   },
   {
-    files: ['src/renderer/pages/code/**/*.{ts,tsx}'],
+    files: ['src/renderer/pages/localAgents/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -713,9 +713,9 @@ export const overrides = [
   },
   {
     files: [
-      'src/renderer/pages/code/**/*.test.{ts,tsx}',
-      'src/renderer/pages/code/**/__tests__/**/*.{ts,tsx}',
-      'src/renderer/pages/code/**/__mocks__/**/*.{ts,tsx}',
+      'src/renderer/pages/localAgents/**/*.test.{ts,tsx}',
+      'src/renderer/pages/localAgents/**/__tests__/**/*.{ts,tsx}',
+      'src/renderer/pages/localAgents/**/__mocks__/**/*.{ts,tsx}',
       'src/shared/ai/localAgent.ts'
     ],
     rules: {
@@ -740,7 +740,7 @@ export const overrides = [
   },
   {
     files: [
-      'src/main/services/codeCli/{LocalAgentInstallService,installRecipe,installPolicy,installBinary,uninstall}.ts'
+      'src/main/services/cliHost/{LocalAgentInstallService,installRecipe,installPolicy,installBinary,uninstall}.ts'
     ],
     rules: {
       'no-restricted-imports': [

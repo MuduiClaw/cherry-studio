@@ -13,6 +13,7 @@ import { toast } from '@renderer/services/toast'
 import { cn } from '@renderer/utils/style'
 import {
   getLocalRuntimeCapabilities,
+  isAcpLocalAgentProtocol,
   type LocalAgentSessionInfo,
   type LocalAgentSessionView
 } from '@shared/ai/localAgent'
@@ -59,7 +60,7 @@ export function LocalAgentModelControl({
     agent
   )
   const capabilities = getLocalRuntimeCapabilities(presetId)
-  const defersCatalog = capabilities.defersModelCatalogToSession
+  const defersCatalog = isAcpLocalAgentProtocol(presetId)
   const hideCurrentOnly = capabilities.modelPicker?.hideWhenCurrentOnly === true
   const ignoreLiveModels = capabilities.modelPicker?.ignoreLiveModelsInCatalogPicker === true
   const status = info?.modelSelection
