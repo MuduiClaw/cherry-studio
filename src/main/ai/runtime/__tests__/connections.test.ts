@@ -4741,6 +4741,7 @@ describe('local protocol processes', () => {
         parentToolCallId: 'delegate-1',
         subagentMessage: {
           messageId: 'msg-1',
+          direction: 'outgoing',
           senderSessionId: 'native-session',
           recipientSessionId: 'child-session',
           recipientTitle: 'Research helper'
@@ -4967,6 +4968,7 @@ describe('local protocol processes', () => {
           parentToolCallId: 'spawn-1',
           subagentMessage: {
             messageId: 'cm2',
+            direction: 'incoming',
             senderSessionId: 'child-1',
             senderTitle: 'Auditor',
             recipientSessionId: 's-root'
@@ -5035,6 +5037,7 @@ describe('local protocol processes', () => {
         cherry: {
           subagentMessage: {
             messageId: 'peer-1',
+            direction: 'incoming',
             senderSessionId: 'external-peer',
             recipientSessionId: 's-root'
           }
