@@ -1,3 +1,9 @@
+import { UniqueModelIdSchema, type UniqueModelId } from '@shared/data/types/model'
+
+export function isCloudVoiceModelId(modelId: string): modelId is UniqueModelId {
+  return !modelId.startsWith('local-voice::') && UniqueModelIdSchema.safeParse(modelId).success
+}
+
 export const SpeechInputKind = { Text: 'text', TextStream: 'text-stream' } as const
 export type SpeechInputKind = (typeof SpeechInputKind)[keyof typeof SpeechInputKind]
 
