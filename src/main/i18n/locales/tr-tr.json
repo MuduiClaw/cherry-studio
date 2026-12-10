@@ -381,5 +381,13 @@
   "tray.computer_use.unconfirmed": "Temizlik doğrulanamadı",
   "tray.quit": "Çıkış",
   "tray.show_quick_assistant": "Hızlı Asistan",
-  "tray.show_window": "Pencereyi Göster"
+  "tray.show_window": "Pencereyi Göster",
+  "voice.realtime.assistant": "Asistan",
+  "voice.realtime.audio": "Ses",
+  "voice.realtime.camera": "Kamera",
+  "voice.realtime.interrupted": "kesildi",
+  "voice.realtime.screen": "Ekran paylaşımı",
+  "voice.realtime.summary": "Sesli arama · {{duration}} · {{modalities}}",
+  "voice.realtime.transcript": "Konuşma dökümü",
+  "voice.realtime.user": "Kullanıcı"
 }

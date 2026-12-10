@@ -381,5 +381,13 @@
   "tray.computer_use.unconfirmed": "Chưa xác nhận giải phóng tài nguyên",
   "tray.quit": "Thoát",
   "tray.show_quick_assistant": "Trợ lý nhanh",
-  "tray.show_window": "Hiển thị cửa sổ"
+  "tray.show_window": "Hiển thị cửa sổ",
+  "voice.realtime.assistant": "Trợ lý",
+  "voice.realtime.audio": "Âm thanh",
+  "voice.realtime.camera": "Camera",
+  "voice.realtime.interrupted": "bị ngắt",
+  "voice.realtime.screen": "Chia sẻ màn hình",
+  "voice.realtime.summary": "Cuộc gọi thoại · {{duration}} · {{modalities}}",
+  "voice.realtime.transcript": "Bản chép lời",
+  "voice.realtime.user": "Người dùng"
 }

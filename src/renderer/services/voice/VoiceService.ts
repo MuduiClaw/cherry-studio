@@ -12,7 +12,7 @@ import {
   type LocalTranscriptionModelId
 } from '@shared/ai/localVoice'
 import { isCloudVoiceModelId, TranscriptionInputKind, TranscriptionOutputKind } from '@shared/ai/voice'
-import type { TranscriptRevision, SpeechPcmChunk } from '@shared/ai/voice'
+import type { MediaAccessKind, TranscriptRevision, SpeechPcmChunk } from '@shared/ai/voice'
 import type { SpeechStreamEvent, SpeechStreamIdentity } from '@shared/ai/voice'
 import type { Model } from '@shared/data/types/model'
 import { IpcError } from '@shared/ipc/errors/IpcError'
@@ -32,7 +32,13 @@ interface VoiceIpc {
     route: R,
     ...args: InputFor<R> extends void ? [] : [input: InputFor<R>]
   ): Promise<OutputFor<R>>
-  on<E extends 'ai.voice.session_event' | 'ai.voice.stream_event' | 'ai.voice.transcript_event'>(
+  on<
+    E extends
+      | 'ai.voice.session_event'
+      | 'ai.voice.stream_event'
+      | 'ai.voice.transcript_event'
+      | 'ai.voice.realtime_event'
+  >(
     event: E,
     callback: (payload: EventPayload<E>) => void
   ): () => void
@@ -134,7 +140,7 @@ export class VoiceDomainError extends Error {
   }
 }
 
-function toVoiceDomainError(error: unknown): VoiceDomainError {
+export function toVoiceDomainError(error: unknown): VoiceDomainError {
   if (error instanceof VoiceDomainError) return error
   if (error instanceof IpcError) return new VoiceDomainError(reasonByCode.get(error.code) ?? 'operation_failed')
   return new VoiceDomainError('operation_failed')
@@ -459,6 +465,50 @@ export class VoiceService {
 
   openMicrophoneSettings(): Promise<void> {
     return this.invoke(() => this.ipc.request('ai.voice.microphone.open_settings'))
+  }
+
+  startRealtime(input: InputFor<'ai.voice.realtime.start'>) {
+    return this.invoke(() => this.ipc.request('ai.voice.realtime.start', input))
+  }
+
+  writeRealtimeAudio(input: InputFor<'ai.voice.realtime.audio'>): Promise<void> {
+    return this.invoke(() => this.ipc.request('ai.voice.realtime.audio', input))
+  }
+
+  writeRealtimeText(input: InputFor<'ai.voice.realtime.text'>): Promise<void> {
+    return this.invoke(() => this.ipc.request('ai.voice.realtime.text', input))
+  }
+
+  writeRealtimeFrame(input: InputFor<'ai.voice.realtime.frame'>): Promise<void> {
+    return this.invoke(() => this.ipc.request('ai.voice.realtime.frame', input))
+  }
+
+  interruptRealtime(input: InputFor<'ai.voice.realtime.interrupt'>): Promise<void> {
+    return this.invoke(() => this.ipc.request('ai.voice.realtime.interrupt', input))
+  }
+
+  delegateRealtime(input: InputFor<'ai.voice.realtime.delegate'>) {
+    return this.invoke(() => this.ipc.request('ai.voice.realtime.delegate', input))
+  }
+
+  endRealtime(input: InputFor<'ai.voice.realtime.end'>) {
+    return this.invoke(() => this.ipc.request('ai.voice.realtime.end', input))
+  }
+
+  subscribeRealtime(listener: (payload: EventPayload<'ai.voice.realtime_event'>) => void): () => void {
+    return this.ipc.on('ai.voice.realtime_event', listener)
+  }
+
+  getMediaPermissions() {
+    return this.invoke(() => this.ipc.request('ai.voice.media.permissions'))
+  }
+
+  openMediaSettings(kind: MediaAccessKind): Promise<void> {
+    return this.invoke(() => this.ipc.request('ai.voice.media.open_settings', { kind }))
+  }
+
+  listScreenSources() {
+    return this.invoke(() => this.ipc.request('ai.voice.screen.sources'))
   }
 
   startRecording(input: StartRecordingInput = {}): VoiceOperation<OutputFor<'ai.voice.recording.start'>> {

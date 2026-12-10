@@ -54,7 +54,7 @@ const transport: { fetch: typeof customFetch } = {
   fetch: (input, init) => customFetch(input, { ...init, redirect: 'error' })
 }
 
-function resolveCloudModel(id: string) {
+export function resolveCloudModel(id: string) {
   if (!isCloudVoiceModelId(id)) throw new VoiceRuntimeError('unsupported')
   const { providerId, modelId } = parseUniqueModelId(id)
   try {
@@ -74,7 +74,7 @@ function isOpenAiAudio(vendorId: VoiceVendorId): vendorId is 'openai' | 'openai-
   return vendorId === 'openai' || vendorId === 'openai-compatible'
 }
 
-function mapCloudError(error: unknown, signal?: AbortSignal): VoiceRuntimeError {
+export function mapCloudError(error: unknown, signal?: AbortSignal): VoiceRuntimeError {
   if (signal?.aborted && signal.reason instanceof VoiceRuntimeError) return signal.reason
   if (signal?.aborted || isAbortError(error)) return new VoiceRuntimeError('aborted')
   if (error instanceof VoiceRuntimeError) return error
@@ -93,14 +93,15 @@ function mapCloudError(error: unknown, signal?: AbortSignal): VoiceRuntimeError 
   return new VoiceRuntimeError('operation_failed')
 }
 
-function resolveConnection({ provider, vendorId, apiModelId }: CloudModel, endpoint?: EndpointType) {
+function resolveConnection({ provider, vendorId, apiModelId, model }: CloudModel, endpoint?: EndpointType) {
   let baseUrl = withoutTrailingSlash(getBaseUrl(provider, endpoint).trim())
   if (!baseUrl) throw new VoiceRuntimeError('invalid_request')
   if (vendorId === 'minimax' || vendorId === 'elevenlabs') baseUrl = baseUrl.replace(/\/v1$/, '')
   const headers = new Headers(getExtraHeaders(provider))
   if (vendorId !== 'volcengine') return { baseUrl, headers }
 
-  const appId = headers.get('X-Api-App-Key')?.trim()
+  const realtimeAppId = isRealtimeModel(model) ? headers.get('X-Api-App-Id') : undefined
+  const appId = (realtimeAppId ?? headers.get('X-Api-App-Key'))?.trim()
   if (!appId) throw new VoiceRuntimeError('invalid_request')
   const resourceId =
     headers.get('X-Api-Resource-Id')?.trim() ||
@@ -111,7 +112,7 @@ function resolveConnection({ provider, vendorId, apiModelId }: CloudModel, endpo
   return { baseUrl, appId, resourceId, headers }
 }
 
-function resolveCredential(target: CloudModel, endpoint?: EndpointType): VoiceCredential {
+export function resolveCredential(target: CloudModel, endpoint?: EndpointType): VoiceCredential {
   const { headers, ...connection } = resolveConnection(target, endpoint)
   const apiKey = providerService.getRotatedApiKey(target.provider.id).trim()
   if (!apiKey) throw new VoiceRuntimeError('unauthorized')

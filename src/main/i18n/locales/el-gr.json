@@ -381,5 +381,13 @@
   "tray.computer_use.unconfirmed": "Ο καθαρισμός δεν επιβεβαιώθηκε",
   "tray.quit": "Έξοδος",
   "tray.show_quick_assistant": "Σύντομη βοήθεια",
-  "tray.show_window": "Εμφάνιση παραθύρου"
+  "tray.show_window": "Εμφάνιση παραθύρου",
+  "voice.realtime.assistant": "Βοηθός",
+  "voice.realtime.audio": "Ήχος",
+  "voice.realtime.camera": "Κάμερα",
+  "voice.realtime.interrupted": "διακόπηκε",
+  "voice.realtime.screen": "Κοινή χρήση οθόνης",
+  "voice.realtime.summary": "Φωνητική κλήση · {{duration}} · {{modalities}}",
+  "voice.realtime.transcript": "Απομαγνητοφώνηση",
+  "voice.realtime.user": "Χρήστης"
 }

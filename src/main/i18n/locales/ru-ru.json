@@ -381,5 +381,13 @@
   "tray.computer_use.unconfirmed": "Освобождение ресурсов не подтверждено",
   "tray.quit": "Выйти",
   "tray.show_quick_assistant": "Быстрый помощник",
-  "tray.show_window": "Показать окно"
+  "tray.show_window": "Показать окно",
+  "voice.realtime.assistant": "Ассистент",
+  "voice.realtime.audio": "Аудио",
+  "voice.realtime.camera": "Камера",
+  "voice.realtime.interrupted": "прервано",
+  "voice.realtime.screen": "Демонстрация экрана",
+  "voice.realtime.summary": "Голосовой звонок · {{duration}} · {{modalities}}",
+  "voice.realtime.transcript": "Расшифровка",
+  "voice.realtime.user": "Пользователь"
 }

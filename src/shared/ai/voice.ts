@@ -1,6 +1,7 @@
 import type { VoiceVendorId } from '@cherrystudio/voice-runtime/contracts'
 import { type Model, type UniqueModelId, UniqueModelIdSchema } from '@shared/data/types/model'
 import type { Provider } from '@shared/data/types/provider'
+import type { VoiceErrorReason } from '@shared/ipc/errors/voice'
 import { isRealtimeModel, isSpeechToTextModel, isTextToSpeechModel } from '@shared/utils/model'
 import { isGeminiProvider, matchesPreset } from '@shared/utils/provider'
 import { SystemProviderIds } from '@shared/utils/systemProviderId'
@@ -88,3 +89,45 @@ export type TranscriptionStreamEvent = { readonly sessionId: string; readonly re
 
 export const SPEECH_TEXT_STREAM_LIMIT = 5_000
 export type SpeechTextEvent = { readonly type: 'text'; readonly text: string } | { readonly type: 'flush' }
+
+export type VoiceRealtimePhase =
+  | 'idle'
+  | 'connecting'
+  | 'listening'
+  | 'thinking'
+  | 'speaking'
+  | 'interrupted'
+  | 'reconnecting'
+  | 'closed'
+  | 'error'
+
+export interface VoiceRealtimeTurn {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  interrupted?: boolean
+  timestamp: number
+}
+
+export type VoiceRealtimeEvent =
+  | { type: 'phase'; phase: VoiceRealtimePhase }
+  | { type: 'user_transcript'; text: string; final: boolean }
+  | { type: 'assistant_transcript'; fullText: string; final: boolean }
+  | { type: 'barge_in'; generation: number }
+  | { type: 'turn_complete' }
+  | { type: 'delegation_started' | 'delegation_completed'; callId: string }
+  | { type: 'audio'; generation: number; sampleRate: number; samples: Float32Array }
+  | { type: 'error'; reason: VoiceErrorReason; recoverable?: boolean }
+  | { type: 'closed' }
+
+export type MediaAccessKind = 'microphone' | 'camera' | 'screen'
+export type MediaAccessStatus = 'not-determined' | 'granted' | 'denied' | 'restricted' | 'unknown'
+
+export interface ScreenCaptureSource {
+  id: string
+  name: string
+  kind: 'screen' | 'window'
+  thumbnailDataUrl: string
+}
+
+export const REALTIME_FRAME_MAX_BYTES = 512 * 1024

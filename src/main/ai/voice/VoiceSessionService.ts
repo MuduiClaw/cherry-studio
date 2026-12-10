@@ -61,8 +61,17 @@ import {
   playbackPhase,
   type PlaybackState
 } from './playbackState'
+import { createRealtimeSession, type RealtimeSession } from './realtimeSession'
 import { VoiceInputStream } from './VoiceInputStream'
-import { getMicrophoneStatus, openMicrophoneSettings, openSystemVoiceSettings } from './voicePlatform'
+import {
+  getCameraStatus,
+  getMicrophoneStatus,
+  getScreenStatus,
+  listScreenCaptureSources,
+  openMediaSettings,
+  openMicrophoneSettings,
+  openSystemVoiceSettings
+} from './voicePlatform'
 import { VoiceRuntimeError } from './VoiceRuntimeError'
 import { VoiceStream } from './VoiceStream'
 import { VoiceTextInput } from './VoiceTextInput'
@@ -94,7 +103,7 @@ type SessionFile = { entry: InternalFileEntry; reference: Disposable }
 type VoiceOperation = 'speech' | 'transcription' | 'install'
 type AbortableVoiceOperation = Exclude<VoiceOperation, 'install'>
 type ActivePhase = Exclude<VoiceSessionPhase, 'idle'>
-type SessionKind = 'recording' | 'playback' | 'install'
+type SessionKind = 'recording' | 'playback' | 'install' | 'realtime'
 type Session = {
   id: string
   owner: VoiceOwner
@@ -127,6 +136,7 @@ type Session = {
   nextChunkIndex?: number
   generatedUnchunked?: boolean
   playback?: PlaybackState
+  realtime?: RealtimeSession
   playbackTimeout?: ReturnType<typeof setTimeout>
 }
 type ActiveOperation = { session: Session; requestId: string; controller: AbortController }
@@ -134,6 +144,7 @@ type ActiveOperation = { session: Session; requestId: string; controller: AbortC
 @Injectable('VoiceSessionService')
 @ServicePhase(Phase.WhenReady)
 @DependsOn([
+  'AiService',
   'TtsInferenceService',
   'AsrInferenceService',
   'FileManager',
@@ -254,33 +265,97 @@ export class VoiceSessionService extends BaseService {
     })
   }
 
-  async startRecording(owner: VoiceOwner, input: InputFor<'ai.voice.recording.start'>): Promise<VoiceSessionState> {
+  async startRealtime(owner: VoiceOwner, input: InputFor<'ai.voice.realtime.start'>) {
     this.requireAdmission()
     this.requireOwner(owner)
-    const powerEpoch = this.powerEpoch
-    if (input.source === 'settings' && (this.lease || this.active)) throw new VoiceRuntimeError('busy')
-    if ((this.lease ?? this.active?.session)?.kind === 'recording') throw new VoiceRuntimeError('busy')
+    if (input.reconnect) return this.requireRealtime(owner, input.sessionId).connect(input.preferWebRtc)
+    const epoch = this.powerEpoch
+    const session = this.createSession(owner, input.sessionId, 'realtime')
+    try {
+      await this.admitCapture(session, epoch)
+      if (session.closed || epoch !== this.powerEpoch) throw new VoiceRuntimeError('aborted')
+      session.realtime = createRealtimeSession(input, (event) => {
+        if (!owner.webContents.isDestroyed() && (!session.closed || event.type === 'closed')) {
+          application.get('IpcApiService').send(owner.windowId, 'ai.voice.realtime_event', {
+            sessionId: session.id,
+            event
+          })
+        }
+      })
+      return await session.realtime.connect(input.preferWebRtc)
+    } catch (error) {
+      await this.closeSession(session, true)
+      throw error
+    }
+  }
+
+  writeRealtimeAudio(owner: VoiceOwner, { sessionId, pcm16 }: InputFor<'ai.voice.realtime.audio'>): void {
+    this.requireRealtime(owner, sessionId).sendAudio(pcm16)
+  }
+
+  writeRealtimeText(owner: VoiceOwner, { sessionId, text }: InputFor<'ai.voice.realtime.text'>): void {
+    this.requireRealtime(owner, sessionId).sendText(text)
+  }
+
+  writeRealtimeFrame(owner: VoiceOwner, frame: InputFor<'ai.voice.realtime.frame'>): void {
+    this.requireRealtime(owner, frame.sessionId).sendFrame(frame)
+  }
+
+  interruptRealtime(owner: VoiceOwner, { sessionId, audioEndMs }: InputFor<'ai.voice.realtime.interrupt'>): void {
+    this.requireRealtime(owner, sessionId).interrupt(audioEndMs)
+  }
+
+  delegateRealtime(owner: VoiceOwner, input: InputFor<'ai.voice.realtime.delegate'>) {
+    return this.requireRealtime(owner, input.sessionId).delegate(input)
+  }
+
+  async endRealtime(
+    owner: VoiceOwner,
+    input: InputFor<'ai.voice.realtime.end'>
+  ): Promise<OutputFor<'ai.voice.realtime.end'>> {
+    const session = this.requireLeaseSession(owner, input.sessionId)
+    const { realtime } = session
+    if (!realtime) throw new VoiceRuntimeError('invalid_request')
+    return this.closeSession(session, true).then(() => realtime.persist(input))
+  }
+
+  private requireRealtime(owner: VoiceOwner, sessionId: string): RealtimeSession {
+    const { realtime } = this.requireLeaseSession(owner, sessionId)
+    if (!realtime) throw new VoiceRuntimeError('invalid_request')
+    return realtime
+  }
+
+  async startRecording(owner: VoiceOwner, input: InputFor<'ai.voice.recording.start'>): Promise<VoiceSessionState> {
+    const epoch = this.powerEpoch
     const session = this.createSession(owner, input.sessionId, 'recording', input.source, input.sourceEntityId)
     session.requestId = input.requestId
     try {
-      if (this.inspections.size) {
-        for (const controller of this.inspections.values()) controller.abort(new VoiceRuntimeError('aborted'))
-        await Promise.allSettled(this.inspections.keys())
-      }
-      while (this.lease || this.active) {
-        if (input.source === 'settings') throw new VoiceRuntimeError('busy')
-        const displaced = this.lease ?? this.active!.session
-        if (displaced.kind === 'recording') throw new VoiceRuntimeError('busy')
-        if (this.lease === displaced && !displaced.closed) this.sendCommand(displaced, 'stop')
-        await this.closeSession(displaced, true)
-      }
-      if (session.closed || powerEpoch !== this.powerEpoch) throw new VoiceRuntimeError('aborted')
-      this.acquireLease(session)
+      await this.admitCapture(session, epoch)
+      if (session.closed || epoch !== this.powerEpoch) throw new VoiceRuntimeError('aborted')
       return this.transition(session, 'recording')
     } catch (error) {
       await this.closeSession(session, true)
       throw error
     }
+  }
+
+  private async admitCapture(session: Session, epoch: number): Promise<void> {
+    const canDisplace = (occupied: Session) =>
+      session.source !== 'settings' && occupied.kind !== 'recording' && occupied.kind !== 'realtime'
+    const occupied = this.lease ?? this.active?.session
+    if (occupied && !canDisplace(occupied)) throw new VoiceRuntimeError('busy')
+    if (this.inspections.size) {
+      for (const controller of this.inspections.values()) controller.abort(new VoiceRuntimeError('aborted'))
+      await Promise.allSettled(this.inspections.keys())
+    }
+    while (this.lease || this.active) {
+      const displaced = this.lease ?? this.active!.session
+      if (!canDisplace(displaced)) throw new VoiceRuntimeError('busy')
+      if (this.lease === displaced && !displaced.closed) this.sendCommand(displaced, 'stop')
+      await this.closeSession(displaced, true)
+    }
+    if (session.closed || epoch !== this.powerEpoch) throw new VoiceRuntimeError('aborted')
+    this.acquireLease(session)
   }
 
   async createRecording(owner: VoiceOwner, input: InputFor<'file.voice_recording.create'>): Promise<InternalFileEntry> {
@@ -780,6 +855,24 @@ export class VoiceSessionService extends BaseService {
     return getMicrophoneStatus()
   }
 
+  getMediaPermissions(owner: VoiceOwner): OutputFor<'ai.voice.media.permissions'> {
+    this.requireAdmission()
+    this.requireOwner(owner)
+    return { microphone: getMicrophoneStatus(), camera: getCameraStatus(), screen: getScreenStatus() }
+  }
+
+  openMediaSettings(owner: VoiceOwner, { kind }: InputFor<'ai.voice.media.open_settings'>): Promise<void> {
+    this.requireAdmission()
+    this.requireOwner(owner)
+    return openMediaSettings(kind)
+  }
+
+  listScreenSources(owner: VoiceOwner) {
+    this.requireAdmission()
+    this.requireOwner(owner)
+    return listScreenCaptureSources()
+  }
+
   async openSystemVoiceSettings(owner: VoiceOwner): Promise<void> {
     this.requireAdmission()
     this.requireOwner(owner)
@@ -1015,7 +1108,9 @@ export class VoiceSessionService extends BaseService {
     const working =
       session &&
       (this.active?.session === session ||
-        (!session.closed && ['recording', 'recognizing', 'generating', 'playing'].includes(session.phase ?? '')))
+        (!session.closed &&
+          (session.kind === 'realtime' ||
+            ['recording', 'recognizing', 'generating', 'playing'].includes(session.phase ?? ''))))
     if (working) {
       this.sleepHold ??= application.get('PowerService').preventSleep(`voice:${session.kind}`)
     } else {
@@ -1273,6 +1368,7 @@ export class VoiceSessionService extends BaseService {
     const execution = session.execution
     const cleanup = (async () => {
       try {
+        if (session.realtime) await session.realtime.close()
         if (execution) await execution.cancel()
         await Promise.allSettled(session.pending)
         for (const id of [...session.files.keys()]) {
@@ -1382,8 +1478,12 @@ export class VoiceSessionService extends BaseService {
     ) => {
       if (permission === 'media') {
         return (
-          details.mediaType === 'audio' &&
-          this.canDiscoverMicrophones(webContents, permission, details.requestingUrl, details.isMainFrame)
+          (details.mediaType === 'audio' ||
+            (details.mediaType === 'video' &&
+              this.lease?.kind === 'realtime' &&
+              !this.lease.closed &&
+              this.lease.owner.webContents === webContents)) &&
+          this.isTrustedLiveAppMainFrame(webContents, details.requestingUrl, details.isMainFrame)
         )
       }
       return this.canUseNonMediaPermission(webContents, permission, details.requestingUrl, details.isMainFrame)
@@ -1396,7 +1496,7 @@ export class VoiceSessionService extends BaseService {
     ) => {
       if (permission === 'media') {
         const mediaTypes = 'mediaTypes' in details ? details.mediaTypes : undefined
-        callback(this.canUseMicrophone(webContents, permission, details.requestingUrl, details.isMainFrame, mediaTypes))
+        callback(this.canUseMedia(webContents, details.requestingUrl, details.isMainFrame, mediaTypes))
         return
       }
       callback(this.canUseNonMediaPermission(webContents, permission, details.requestingUrl, details.isMainFrame))
@@ -1433,32 +1533,19 @@ export class VoiceSessionService extends BaseService {
     return Boolean(managed && !managed.isDestroyed() && managed.webContents === webContents)
   }
 
-  private canDiscoverMicrophones(
+  private canUseMedia(
     webContents: WebContents | null,
-    permission: string,
-    requestingUrl: string | undefined,
-    isMainFrame: boolean
-  ): boolean {
-    if (permission !== 'media') return false
-    return this.isTrustedLiveAppMainFrame(webContents, requestingUrl, isMainFrame)
-  }
-
-  private canUseMicrophone(
-    webContents: WebContents | null,
-    permission: string,
     requestingUrl: string | undefined,
     isMainFrame: boolean,
     mediaTypes?: readonly string[]
   ): boolean {
-    if (mediaTypes?.length !== 1 || mediaTypes[0] !== 'audio') return false
-    if (!this.canDiscoverMicrophones(webContents, permission, requestingUrl, isMainFrame)) return false
+    if (!mediaTypes?.length || !mediaTypes.every((type) => type === 'audio' || type === 'video')) return false
+    if (!this.isTrustedLiveAppMainFrame(webContents, requestingUrl, isMainFrame)) return false
     const lease = this.lease
-    return Boolean(
-      lease &&
-      !lease.closed &&
-      lease.kind === 'recording' &&
-      lease.phase === 'recording' &&
-      lease.owner.webContents === webContents
+    if (!lease || lease.closed || lease.owner.webContents !== webContents) return false
+    if (lease.kind === 'realtime') return true
+    return (
+      lease.kind === 'recording' && lease.phase === 'recording' && mediaTypes.length === 1 && mediaTypes[0] === 'audio'
     )
   }
 
@@ -1477,6 +1564,10 @@ export class VoiceSessionService extends BaseService {
     }
     const session = this.lease
     if (!session || session.closed) return
+    if (session.kind === 'realtime') {
+      void this.closeSession(session, true).catch(() => undefined)
+      return
+    }
     if (session.preflightAbort) {
       session.preflightAbort.abort(new VoiceRuntimeError('aborted'))
       return

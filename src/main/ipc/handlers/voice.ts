@@ -18,6 +18,26 @@ async function callVoice<T>(
 }
 
 export const voiceHandlers: IpcHandlersFor<typeof voiceRequestSchemas> = {
+  'ai.voice.realtime.start': (input, { senderId }) =>
+    callVoice(senderId, (service, owner) => service.startRealtime(owner, input)),
+  'ai.voice.realtime.audio': (input, { senderId }) =>
+    callVoice(senderId, (service, owner) => service.writeRealtimeAudio(owner, input)),
+  'ai.voice.realtime.text': (input, { senderId }) =>
+    callVoice(senderId, (service, owner) => service.writeRealtimeText(owner, input)),
+  'ai.voice.realtime.frame': (input, { senderId }) =>
+    callVoice(senderId, (service, owner) => service.writeRealtimeFrame(owner, input)),
+  'ai.voice.realtime.interrupt': (input, { senderId }) =>
+    callVoice(senderId, (service, owner) => service.interruptRealtime(owner, input)),
+  'ai.voice.realtime.delegate': (input, { senderId }) =>
+    callVoice(senderId, (service, owner) => service.delegateRealtime(owner, input)),
+  'ai.voice.realtime.end': (input, { senderId }) =>
+    callVoice(senderId, (service, owner) => service.endRealtime(owner, input)),
+  'ai.voice.media.permissions': (_input, { senderId }) =>
+    callVoice(senderId, (service, owner) => service.getMediaPermissions(owner)),
+  'ai.voice.media.open_settings': (input, { senderId }) =>
+    callVoice(senderId, (service, owner) => service.openMediaSettings(owner, input)),
+  'ai.voice.screen.sources': (_input, { senderId }) =>
+    callVoice(senderId, (service, owner) => service.listScreenSources(owner)),
   'ai.voice.transcription.start': (input, { senderId }) =>
     callVoice(senderId, (service, owner) => service.startStreamingTranscription(owner, input)),
   'ai.voice.input.write': (input, { senderId }) =>

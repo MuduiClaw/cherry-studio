@@ -786,6 +786,104 @@ describe('VoiceSessionService file and admission contract', () => {
     expect(await transcriptionOutcome).toBe('retained transcript')
   })
 
+  const startRealtime = (caller: VoiceOwner, sessionId = randomUUID()) =>
+    service.startRealtime(caller, { sessionId, modelId: createUniqueModelId('openai', 'gpt-realtime') })
+
+  function mockRealtimeProvider() {
+    vi.spyOn(modelService, 'getByKey').mockReturnValue(
+      makeModel({
+        id: createUniqueModelId('openai', 'gpt-realtime'),
+        capabilities: [MODEL_CAPABILITY.REALTIME]
+      })
+    )
+    vi.spyOn(providerService, 'getByProviderId').mockReturnValue(
+      makeProvider({
+        id: 'openai',
+        endpointConfigs: { [ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS]: { baseUrl: 'https://api.openai.com/v1' } }
+      })
+    )
+    vi.spyOn(providerService, 'getRotatedApiKey').mockReturnValue('private-server-key')
+    vi.mocked(customFetch).mockImplementation(async () => new Response('{"value":"ek_call"}'))
+  }
+
+  it('grants camera and mic only to the active Realtime owner and excludes recording and competing calls', async () => {
+    mockRealtimeProvider()
+    const other = owner()
+    const sessionId = randomUUID()
+    const trusted = { isMainFrame: true, requestingUrl: pathToFileURL(path.join(root, 'renderer', 'index.html')).href }
+    const media = (caller: VoiceOwner, details: typeof trusted) => {
+      const callback = vi.fn()
+      runtime.permissionRequest!(caller.webContents, 'media', callback, { ...details, mediaTypes: ['audio', 'video'] })
+      return callback.mock.calls[0][0]
+    }
+    expect(media(a, trusted)).toBe(false)
+    await expect(startRealtime(a, sessionId)).resolves.toMatchObject({ transport: 'webrtc' })
+    expect(media(a, trusted)).toBe(true)
+    expect(media(other, trusted)).toBe(false)
+    expect(media(a, { ...trusted, requestingUrl: 'https://untrusted.test' })).toBe(false)
+    await expect(startRealtime(other)).rejects.toMatchObject({ reason: 'busy' })
+    await expect(
+      service.startRecording(other, { sessionId: randomUUID(), requestId: randomUUID() })
+    ).rejects.toMatchObject({ reason: 'busy' })
+    await expect(service.endRealtime(other, { sessionId })).rejects.toMatchObject({ reason: 'forbidden_owner' })
+    await expect(service.endRealtime(a, { sessionId })).resolves.toEqual({})
+    expect(media(a, trusted)).toBe(false)
+    expect(runtime.sleepHolds.size).toBe(0)
+    await service.startRecording(other, { sessionId: randomUUID(), requestId: randomUUID() })
+    await expect(startRealtime(a)).rejects.toMatchObject({ reason: 'busy' })
+  })
+
+  it('stops existing playback and releases its temporary output before admitting Realtime', async () => {
+    mockRealtimeProvider()
+    const playback = await speech(a)
+    const caller = owner()
+    await expect(startRealtime(caller)).resolves.toMatchObject({ transport: 'webrtc' })
+    expect(runtime.send).toHaveBeenCalledWith(
+      a.windowId,
+      'ai.voice.session_event',
+      expect.objectContaining({ type: 'command', command: 'stop', sessionId: playback.input.sessionId })
+    )
+    expect((await outputResponse(playback.result.output.id)).status).toBe(404)
+    expect(runtime.sleepHolds.size).toBe(1)
+  })
+
+  it('cancels pending client-secret setup on suspend without taking a new lease', async () => {
+    mockRealtimeProvider()
+    const pending = Promise.withResolvers<Response>()
+    vi.mocked(customFetch).mockReturnValueOnce(pending.promise)
+    const sessionId = randomUUID()
+    const starting = startRealtime(a, sessionId)
+    const aborted = expect(starting).rejects.toMatchObject({ reason: 'aborted' })
+    await vi.waitFor(() => expect(vi.mocked(customFetch).mock.lastCall?.[0]).toContain('realtime/client_secrets'))
+    const signal = vi.mocked(customFetch).mock.lastCall?.[1]?.signal
+    powerEvents.emit('suspend')
+    expect(signal?.aborted).toBe(true)
+    pending.resolve(new Response('{"value":"ek_late"}'))
+    await aborted
+    expect(runtime.sleepHolds.size).toBe(0)
+  })
+
+  it.each(['discard', 'destroyed', 'suspend', 'stop'] as const)(
+    'terminates an admitted Realtime call on %s',
+    async (reason) => {
+      mockRealtimeProvider()
+      const sessionId = randomUUID()
+      await startRealtime(a, sessionId)
+      expect(runtime.sleepHolds.size).toBe(1)
+      if (reason === 'suspend') powerEvents.emit('suspend')
+      if (reason === 'destroyed') (a.webContents as unknown as EventEmitter).emit('destroyed')
+      if (reason === 'discard') await service.discard(a, sessionId)
+      if (reason === 'stop') await service._doStop()
+      await vi.waitFor(() =>
+        expect(runtime.send).toHaveBeenCalledWith(a.windowId, 'ai.voice.realtime_event', {
+          sessionId,
+          event: { type: 'closed' }
+        })
+      )
+      expect(runtime.sleepHolds.size).toBe(0)
+    }
+  )
+
   it('allows microphone capture only for the current recording owner and exact trusted audio request', async () => {
     const sessionId = randomUUID()
     await service.startRecording(a, { sessionId, requestId: randomUUID(), source: 'dictation' })

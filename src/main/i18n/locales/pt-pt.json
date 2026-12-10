@@ -381,5 +381,13 @@
   "tray.computer_use.unconfirmed": "Limpeza não confirmada",
   "tray.quit": "Sair",
   "tray.show_quick_assistant": "Assistente rápido",
-  "tray.show_window": "Mostrar janela"
+  "tray.show_window": "Mostrar janela",
+  "voice.realtime.assistant": "Assistente",
+  "voice.realtime.audio": "Áudio",
+  "voice.realtime.camera": "Câmara",
+  "voice.realtime.interrupted": "interrompido",
+  "voice.realtime.screen": "Partilha de ecrã",
+  "voice.realtime.summary": "Chamada de voz · {{duration}} · {{modalities}}",
+  "voice.realtime.transcript": "Transcrição",
+  "voice.realtime.user": "Utilizador"
 }

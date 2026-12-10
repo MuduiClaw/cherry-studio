@@ -1,5 +1,6 @@
-import { shell, systemPreferences } from 'electron'
+import { desktopCapturer, shell, systemPreferences } from 'electron'
 
+import { getScreenCapturePermissionStatus, openScreenCaptureSettings } from '@main/utils/screenCapturePermission'
 import {
   VoiceModelSupport,
   APPLE_ASR_MODEL_ID,
@@ -13,6 +14,7 @@ import {
   type LocalSpeechModelId,
   type LocalTranscriptionModelId
 } from '@shared/ai/localVoice'
+import type { MediaAccessKind, MediaAccessStatus, ScreenCaptureSource } from '@shared/ai/voice'
 
 import { VoiceRuntimeError } from './VoiceRuntimeError'
 
@@ -32,23 +34,68 @@ export function getVoiceEnvironment(): VoiceEnvironment {
   }
 }
 
-export function getMicrophoneStatus(): 'not-determined' | 'granted' | 'denied' | 'restricted' | 'unknown' {
+function getDeviceStatus(kind: 'microphone' | 'camera'): MediaAccessStatus {
   if (process.platform !== 'darwin' && process.platform !== 'win32') return 'unknown'
   try {
-    return systemPreferences.getMediaAccessStatus('microphone')
+    return systemPreferences.getMediaAccessStatus(kind)
   } catch {
     return 'unknown'
   }
 }
 
-export async function openMicrophoneSettings(): Promise<void> {
-  const urls: Partial<Record<NodeJS.Platform, string>> = {
-    darwin: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
-    win32: 'ms-settings:privacy-microphone'
+export function getMicrophoneStatus(): MediaAccessStatus {
+  return getDeviceStatus('microphone')
+}
+
+export function getCameraStatus(): MediaAccessStatus {
+  return getDeviceStatus('camera')
+}
+
+export function getScreenStatus(): MediaAccessStatus {
+  const status = getScreenCapturePermissionStatus()
+  return status === 'authorized' ? 'granted' : status
+}
+
+export async function openMediaSettings(kind: MediaAccessKind): Promise<void> {
+  if (kind === 'screen' && process.platform === 'darwin') {
+    openScreenCaptureSettings()
+    return
   }
-  const url = urls[process.platform]
+  const urls = {
+    darwin: {
+      microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+      camera: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera',
+      screen: undefined
+    },
+    win32: {
+      microphone: 'ms-settings:privacy-microphone',
+      camera: 'ms-settings:privacy-webcam',
+      screen: 'ms-settings:privacy'
+    }
+  }
+  const platform = process.platform
+  const url = platform === 'darwin' || platform === 'win32' ? urls[platform][kind] : undefined
   if (!url) throw new VoiceRuntimeError('unsupported')
   await shell.openExternal(url)
+}
+
+export function openMicrophoneSettings(): Promise<void> {
+  return openMediaSettings('microphone')
+}
+
+export async function listScreenCaptureSources(): Promise<ScreenCaptureSource[]> {
+  const status = getScreenStatus()
+  if (status === 'denied' || status === 'restricted') return []
+  const sources = await desktopCapturer.getSources({
+    types: ['screen', 'window'],
+    thumbnailSize: { width: 240, height: 135 }
+  })
+  return sources.map(({ id, name, thumbnail }) => ({
+    id,
+    name,
+    kind: id.startsWith('screen:') ? 'screen' : 'window',
+    thumbnailDataUrl: thumbnail.toDataURL()
+  }))
 }
 
 /** A recommendation only: unavailable resources never change an explicit selection. */

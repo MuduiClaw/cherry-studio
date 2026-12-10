@@ -381,5 +381,13 @@
   "tray.computer_use.unconfirmed": "ยืนยันการล้างไม่สำเร็จ",
   "tray.quit": "ออก",
   "tray.show_quick_assistant": "ผู้ช่วยด่วน",
-  "tray.show_window": "แสดงหน้าต่าง"
+  "tray.show_window": "แสดงหน้าต่าง",
+  "voice.realtime.assistant": "ผู้ช่วย",
+  "voice.realtime.audio": "เสียง",
+  "voice.realtime.camera": "กล้อง",
+  "voice.realtime.interrupted": "ถูกขัดจังหวะ",
+  "voice.realtime.screen": "การแชร์หน้าจอ",
+  "voice.realtime.summary": "การโทรด้วยเสียง · {{duration}} · {{modalities}}",
+  "voice.realtime.transcript": "ข้อความถอดเสียง",
+  "voice.realtime.user": "ผู้ใช้"
 }

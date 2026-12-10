@@ -86,3 +86,32 @@ describe('cloud model identities in the voice IPC boundary', () => {
     ).toBe(false)
   })
 })
+
+describe('Realtime IPC boundary', () => {
+  const sessionId = '5f0507e3-c033-4b54-812c-68ae5b654d4e'
+
+  it('accepts only capped binary mic and JPEG batches', () => {
+    const audio = voiceRequestSchemas['ai.voice.realtime.audio'].input
+    const frame = voiceRequestSchemas['ai.voice.realtime.frame'].input
+    expect(audio.safeParse({ sessionId, pcm16: new Uint8Array(3200) }).success).toBe(true)
+    expect(audio.safeParse({ sessionId, pcm16: new Uint8Array(3) }).success).toBe(false)
+    expect(audio.safeParse({ sessionId, pcm16: new Uint8Array(3202) }).success).toBe(false)
+    expect(frame.safeParse({ sessionId, mimeType: 'image/jpeg', data: new Uint8Array(512 * 1024) }).success).toBe(true)
+    expect(frame.safeParse({ sessionId, mimeType: 'image/jpeg', data: new Uint8Array(512 * 1024 + 1) }).success).toBe(
+      false
+    )
+    expect(frame.safeParse({ sessionId, mimeType: 'image/png', data: new Uint8Array(8) }).success).toBe(false)
+  })
+
+  it('rejects credentials at start and raw media in a transcript-only end request', () => {
+    const start = voiceRequestSchemas['ai.voice.realtime.start'].input
+    const end = voiceRequestSchemas['ai.voice.realtime.end'].input
+    const call = { sessionId, modelId: 'openai::gpt-realtime' }
+    expect(start.safeParse(call).success).toBe(true)
+    expect(start.safeParse({ ...call, apiKey: 'forged-key' }).success).toBe(false)
+    const turn = { id: sessionId, role: 'assistant', text: 'hello', timestamp: 10 }
+    expect(end.safeParse({ sessionId, turns: [turn], usedCamera: true }).success).toBe(true)
+    expect(end.safeParse({ sessionId, turns: [{ ...turn, pcm16: new Uint8Array(8) }] }).success).toBe(false)
+    expect(end.safeParse({ sessionId, topicId: sessionId, turns: [turn] }).success).toBe(false)
+  })
+})

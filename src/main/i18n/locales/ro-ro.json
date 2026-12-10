@@ -381,5 +381,13 @@
   "tray.computer_use.unconfirmed": "Eliberarea resurselor nu este confirmată",
   "tray.quit": "Ieșire",
   "tray.show_quick_assistant": "Asistent rapid",
-  "tray.show_window": "Afișează fereastra"
+  "tray.show_window": "Afișează fereastra",
+  "voice.realtime.assistant": "Asistent",
+  "voice.realtime.audio": "Audio",
+  "voice.realtime.camera": "Cameră",
+  "voice.realtime.interrupted": "întrerupt",
+  "voice.realtime.screen": "Partajare ecran",
+  "voice.realtime.summary": "Apel vocal · {{duration}} · {{modalities}}",
+  "voice.realtime.transcript": "Transcriere",
+  "voice.realtime.user": "Utilizator"
 }

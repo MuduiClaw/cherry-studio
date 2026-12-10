@@ -20,15 +20,23 @@ import {
 } from '@shared/ai/localVoice'
 import {
   isCloudVoiceModelId,
+  REALTIME_FRAME_MAX_BYTES,
   SpeechInputKind,
   SpeechOutputKind,
   TranscriptionInputKind,
   TranscriptionOutputKind
 } from '@shared/ai/voice'
-import type { SpeechStreamEvent, TranscriptionStreamEvent } from '@shared/ai/voice'
+import type {
+  SpeechStreamEvent,
+  TranscriptionStreamEvent,
+  VoiceRealtimeEvent,
+  VoiceRealtimeTurn
+} from '@shared/ai/voice'
 import { LOCAL_MODEL_DOWNLOAD_RESULTS } from '@shared/data/presets/localModel'
+import { AssistantIdSchema } from '@shared/data/types/assistant'
 import { FileEntryIdSchema, InternalEntrySchema } from '@shared/data/types/file'
 import type { UniqueModelId } from '@shared/data/types/model'
+import { TopicIdSchema } from '@shared/data/types/topic'
 import { voiceErrorCodes } from '@shared/ipc/errors/voice'
 
 import { defineRoute } from '../define'
@@ -167,6 +175,7 @@ export type VoiceSessionEvent =
     }
 
 export type VoiceEventSchemas = {
+  'ai.voice.realtime_event': { sessionId: string; event: VoiceRealtimeEvent }
   'ai.voice.transcript_event': TranscriptionStreamEvent
   'ai.voice.stream_event': SpeechStreamEvent
   'ai.voice.session_event': VoiceSessionEvent
@@ -180,7 +189,97 @@ const voiceStatus = z.strictObject({
     .optional()
 })
 
+const mediaStatus = z.enum(['not-determined', 'granted', 'denied', 'restricted', 'unknown'])
+const realtimeTurn = z.strictObject({
+  id: z.uuid(),
+  role: z.enum(['user', 'assistant']),
+  text: z.string(),
+  interrupted: z.boolean().optional(),
+  timestamp: revision
+}) satisfies z.ZodType<VoiceRealtimeTurn>
+
 export const voiceRequestSchemas = {
+  'ai.voice.realtime.start': defineRoute({
+    input: session.extend({
+      modelId: cloudModelId,
+      voice: z.string().min(1).max(256).optional(),
+      instructions: z.string().max(32_000).optional(),
+      preferWebRtc: z.boolean().optional(),
+      delegationEnabled: z.boolean().optional(),
+      topicId: TopicIdSchema.optional(),
+      assistantId: AssistantIdSchema.optional(),
+      reconnect: z.literal(true).optional()
+    }),
+    output: z.discriminatedUnion('transport', [
+      session.extend({
+        transport: z.literal('webrtc'),
+        clientSecret: z.string().min(1),
+        callsUrl: z.url(),
+        supportsVideo: z.boolean()
+      }),
+      session.extend({ transport: z.literal('ws'), supportsVideo: z.boolean() })
+    ])
+  }),
+  'ai.voice.realtime.audio': defineRoute({
+    input: session.extend({
+      pcm16: z
+        .instanceof(Uint8Array)
+        .refine((bytes) => bytes.length > 0 && bytes.length <= 3200 && bytes.length % 2 === 0)
+    }),
+    output: z.void()
+  }),
+  'ai.voice.realtime.text': defineRoute({
+    input: session.extend({ text: z.string().trim().min(1).max(10_000) }),
+    output: z.void()
+  }),
+  'ai.voice.realtime.frame': defineRoute({
+    input: session.extend({
+      mimeType: z.literal('image/jpeg'),
+      data: z.instanceof(Uint8Array).refine((bytes) => bytes.length > 0 && bytes.length <= REALTIME_FRAME_MAX_BYTES)
+    }),
+    output: z.void()
+  }),
+  'ai.voice.realtime.interrupt': defineRoute({
+    input: session.extend({ audioEndMs: revision.optional() }),
+    output: z.void()
+  }),
+  'ai.voice.realtime.delegate': defineRoute({
+    input: session.extend({
+      callId: z.string().min(1).max(256),
+      task: z.string().trim().min(1).max(10_000),
+      topicId: TopicIdSchema.optional(),
+      assistantId: AssistantIdSchema.optional()
+    }),
+    output: z.strictObject({ output: z.string() })
+  }),
+  'ai.voice.realtime.end': defineRoute({
+    input: session.extend({
+      durationMs: revision.optional(),
+      turns: z.array(realtimeTurn).optional(),
+      usedCamera: z.boolean().optional(),
+      usedScreen: z.boolean().optional()
+    }),
+    output: z.strictObject({ persistedMessageId: z.uuid().optional() })
+  }),
+  'ai.voice.media.permissions': defineRoute({
+    input: z.void(),
+    output: z.strictObject({ microphone: mediaStatus, camera: mediaStatus, screen: mediaStatus })
+  }),
+  'ai.voice.media.open_settings': defineRoute({
+    input: z.strictObject({ kind: z.enum(['microphone', 'camera', 'screen']) }),
+    output: z.void()
+  }),
+  'ai.voice.screen.sources': defineRoute({
+    input: z.void(),
+    output: z.array(
+      z.strictObject({
+        id: z.string(),
+        name: z.string(),
+        kind: z.enum(['screen', 'window']),
+        thumbnailDataUrl: z.string()
+      })
+    )
+  }),
   'ai.voice.resources.open_settings': defineRoute({ input: z.void(), output: z.void() }),
   'ai.voice.transcription.resolve': defineRoute({
     input: z.strictObject({ modelId: asrModelId.optional(), language: transcriptionLanguage.optional() }),

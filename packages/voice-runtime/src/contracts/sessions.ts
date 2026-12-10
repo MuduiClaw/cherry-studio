@@ -121,7 +121,7 @@ export interface RealtimeVoiceSession {
   sendAudio(pcm16: Uint8Array): void
   sendText(text: string): void
   sendImageFrame?(frame: { mimeType: 'image/jpeg'; data: Uint8Array }): void
-  interrupt(): void
+  interrupt(audioEndMs?: number): void
   submitToolResult(callId: string, output: string): void
   close(): Promise<void>
   subscribe(listener: (event: RealtimeVoiceEvent) => void): () => void

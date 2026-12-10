@@ -381,5 +381,13 @@
   "tray.computer_use.unconfirmed": "Vyčištění nepotvrzeno",
   "tray.quit": "Ukončit",
   "tray.show_quick_assistant": "Rychlý asistent",
-  "tray.show_window": "Zobrazit okno"
+  "tray.show_window": "Zobrazit okno",
+  "voice.realtime.assistant": "Asistent",
+  "voice.realtime.audio": "Zvuk",
+  "voice.realtime.camera": "Kamera",
+  "voice.realtime.interrupted": "přerušeno",
+  "voice.realtime.screen": "Sdílení obrazovky",
+  "voice.realtime.summary": "Hlasový hovor · {{duration}} · {{modalities}}",
+  "voice.realtime.transcript": "Přepis",
+  "voice.realtime.user": "Uživatel"
 }

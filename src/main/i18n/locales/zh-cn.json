@@ -381,5 +381,13 @@
   "tray.computer_use.unconfirmed": "尚未确认清理完成",
   "tray.quit": "退出",
   "tray.show_quick_assistant": "快捷助手",
-  "tray.show_window": "显示窗口"
+  "tray.show_window": "显示窗口",
+  "voice.realtime.assistant": "助手",
+  "voice.realtime.audio": "音频",
+  "voice.realtime.camera": "摄像头",
+  "voice.realtime.interrupted": "已打断",
+  "voice.realtime.screen": "屏幕共享",
+  "voice.realtime.summary": "语音通话 · {{duration}} · {{modalities}}",
+  "voice.realtime.transcript": "通话转录",
+  "voice.realtime.user": "用户"
 }

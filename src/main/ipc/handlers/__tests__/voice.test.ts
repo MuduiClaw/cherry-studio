@@ -19,6 +19,9 @@ const boundary = vi.hoisted(() => ({
   listTranscriptionLocales: vi.fn(),
   speech: vi.fn(),
   startRecording: vi.fn(),
+  startRealtime: vi.fn(),
+  endRealtime: vi.fn(),
+  writeRealtimeFrame: vi.fn(),
   transcribe: vi.fn(),
   reportPlayback: vi.fn(),
   window: vi.fn()
@@ -40,6 +43,9 @@ vi.mock('@application', async () => {
         listTranscriptionLocales: boundary.listTranscriptionLocales,
         speech: boundary.speech,
         startRecording: boundary.startRecording,
+        startRealtime: boundary.startRealtime,
+        endRealtime: boundary.endRealtime,
+        writeRealtimeFrame: boundary.writeRealtimeFrame,
         transcribe: boundary.transcribe,
         reportPlayback: boundary.reportPlayback
       }
@@ -78,6 +84,34 @@ describe('Voice handlers through real IpcRouter', () => {
   const router = new IpcRouter(voiceRequestSchemas, voiceHandlers)
   beforeEach(() => {
     for (const mock of Object.values(boundary)) mock.mockReset()
+  })
+
+  it('dispatches Realtime commands for the managed sender and blocks oversized frames', async () => {
+    const webContents = { id: 10, isDestroyed: () => false }
+    boundary.window.mockReturnValue({ webContents })
+    const owner = { windowId: 'owner', webContents }
+    const { sessionId } = input
+    const start = { sessionId, modelId: 'openai::gpt-realtime' }
+    const frame = { sessionId, mimeType: 'image/jpeg', data: Uint8Array.of(255, 216, 255) }
+    const end = { sessionId, durationMs: 1000, usedScreen: true }
+    boundary.startRealtime.mockResolvedValue({ sessionId, transport: 'ws', supportsVideo: true })
+    boundary.endRealtime.mockResolvedValue({})
+    await router.dispatch('ai.voice.realtime.start', start, { senderId: 'owner' })
+    await router.dispatch('ai.voice.realtime.frame', frame, { senderId: 'owner' })
+    await router.dispatch('ai.voice.realtime.end', end, { senderId: 'owner' })
+    await expectValidationFailure(
+      router.dispatch(
+        'ai.voice.realtime.frame',
+        {
+          ...frame,
+          data: new Uint8Array(512 * 1024 + 1)
+        },
+        { senderId: 'owner' }
+      )
+    )
+    expect(boundary.startRealtime).toHaveBeenCalledWith(owner, start)
+    expect(boundary.writeRealtimeFrame).toHaveBeenCalledExactlyOnceWith(owner, frame)
+    expect(boundary.endRealtime).toHaveBeenCalledWith(owner, end)
   })
 
   it('rebuilds the managed owner for every Voice coordination route', async () => {
