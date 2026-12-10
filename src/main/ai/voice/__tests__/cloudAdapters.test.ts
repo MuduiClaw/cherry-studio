@@ -193,34 +193,40 @@ describe('cloud voice execution', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('uploads a WebM recording as multipart and exposes the final text and duration only', async () => {
-    const modelId = configure('openai', 'whisper-1', MODEL_CAPABILITY.AUDIO_TRANSCRIPT, 'https://stt.example/v1')
-    const audio = Uint8Array.of(0x1a, 0x45, 0xdf, 0xa3)
-    fetchMock.mockResolvedValue(Response.json({ text: ' Test transcript ', language: 'en', duration: 0.7 }))
-    const execution = startCloudTranscription(
-      modelId,
-      { kind: TranscriptionInputKind.Audio, audio, mimeType: 'audio/webm' },
-      { language: 'en-US' }
-    )
-    expect(resolveCloudTranscriptionCapabilities(modelId)).toEqual([{ input: 'audio', output: 'final' }])
-    expect(resolveCloudSpeechCapabilities(modelId)).toEqual([])
-    await expect(execution.completed).resolves.toEqual({
-      text: 'Test transcript',
-      language: 'en',
-      durationInSeconds: 0.7,
-      segments: []
-    })
-    const [url, request] = fetchMock.mock.calls[0]
-    expect(url).toBe('https://stt.example/v1/audio/transcriptions')
-    const form = request?.body as FormData
-    expect(form.get('model')).toBe('whisper-1')
-    expect(form.get('language')).toBe('en')
-    const file = form.get('file') as File
-    expect(file.name).toBe('speech.webm')
-    expect(file.type).toBe('audio/webm')
-    expect(new Uint8Array(await file.arrayBuffer())).toEqual(audio)
-    await execution.closed
-  })
+  it.each([
+    ['openai', 'whisper-1'],
+    ['deepseek', 'deepseek-asr']
+  ])(
+    'uploads a WebM recording to %s as multipart and exposes the final text and duration only',
+    async (provider, apiModelId) => {
+      const modelId = configure(provider, apiModelId, MODEL_CAPABILITY.AUDIO_TRANSCRIPT, 'https://stt.example/v1')
+      const audio = Uint8Array.of(0x1a, 0x45, 0xdf, 0xa3)
+      fetchMock.mockResolvedValue(Response.json({ text: ' Test transcript ', language: 'en', duration: 0.7 }))
+      const execution = startCloudTranscription(
+        modelId,
+        { kind: TranscriptionInputKind.Audio, audio, mimeType: 'audio/webm' },
+        { language: 'en-US' }
+      )
+      expect(resolveCloudTranscriptionCapabilities(modelId)).toEqual([{ input: 'audio', output: 'final' }])
+      expect(resolveCloudSpeechCapabilities(modelId)).toEqual([])
+      await expect(execution.completed).resolves.toEqual({
+        text: 'Test transcript',
+        language: 'en',
+        durationInSeconds: 0.7,
+        segments: []
+      })
+      const [url, request] = fetchMock.mock.calls[0]
+      expect(url).toBe('https://stt.example/v1/audio/transcriptions')
+      const form = request?.body as FormData
+      expect(form.get('model')).toBe(apiModelId)
+      expect(form.get('language')).toBe('en')
+      const file = form.get('file') as File
+      expect(file.name).toBe('speech.webm')
+      expect(file.type).toBe('audio/webm')
+      expect(new Uint8Array(await file.arrayBuffer())).toEqual(audio)
+      await execution.closed
+    }
+  )
 
   it('maps vendor errors to stable reasons without returning the upstream response body', async () => {
     fetchMock.mockResolvedValue(new Response(`vendor error with ${key}`, { status: 401 }))
@@ -257,6 +263,25 @@ describe('cloud voice execution', () => {
     const [url, request] = fetchMock.mock.calls[0]
     expect(url).toBe('https://eleven.example/v1/voices')
     expect(new Headers(request?.headers).get('xi-api-key')).toBe(key)
+  })
+
+  it.each([
+    ['openai', 'gpt-realtime', { id: 'marin', name: 'Marin', language: '' }],
+    ['gemini', 'gemini-2.5-flash-native-audio-preview-12-2025', { id: 'Aoede', name: 'Aoede', language: '' }],
+    [
+      'volcengine-speech',
+      'doubao-realtime',
+      { id: 'zh_female_vv_uranus_bigtts', name: 'Vivi (Uranus)', language: 'zh-CN' }
+    ]
+  ])('lists %s realtime voices without a speech endpoint or API request', async (providerId, apiModelId, voice) => {
+    const id = createUniqueModelId(providerId, apiModelId)
+    vi.mocked(providerService.getByProviderId).mockReturnValue(makeProvider({ id: providerId }))
+    vi.mocked(modelService.getByKey).mockReturnValue(
+      makeModel({ id, providerId, apiModelId, capabilities: [MODEL_CAPABILITY.REALTIME] })
+    )
+    await expect(listCloudVoices(id)).resolves.toContainEqual(voice)
+    expect(providerService.getRotatedApiKey).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('streams MiniMax global audio using its regional host and wire model id', async () => {

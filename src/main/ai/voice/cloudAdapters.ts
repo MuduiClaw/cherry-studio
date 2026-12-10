@@ -18,8 +18,11 @@ import { providerService } from '@main/data/services/ProviderService'
 import { DEFAULT_SPEECH_SPEED } from '@shared/ai/localVoice'
 import {
   isCloudVoiceModelId,
+  resolveCloudVoiceVendor,
   SpeechInputKind,
   SpeechOutputKind,
+  supportsCloudSpeech,
+  supportsCloudTranscription,
   TranscriptionInputKind,
   TranscriptionOutputKind,
   type SpeechPcmChunk,
@@ -27,12 +30,9 @@ import {
 } from '@shared/ai/voice'
 import { isDataApiNotFoundError } from '@shared/data/api/errors'
 import { ENDPOINT_TYPE, parseUniqueModelId, type EndpointType, type Model } from '@shared/data/types/model'
-import type { Provider } from '@shared/data/types/provider'
 import type { InputFor, OutputFor } from '@shared/ipc/types'
 import { withoutTrailingSlash } from '@shared/utils/api'
 import { isRealtimeModel, isSpeechToTextModel, isTextToSpeechModel } from '@shared/utils/model'
-import { isGeminiProvider, matchesPreset } from '@shared/utils/provider'
-import { SystemProviderIds } from '@shared/utils/systemProviderId'
 
 import { customFetch } from '../utils/customFetch'
 import { getBaseUrl, getExtraHeaders } from '../utils/provider'
@@ -54,20 +54,6 @@ const transport: { fetch: typeof customFetch } = {
   fetch: (input, init) => customFetch(input, { ...init, redirect: 'error' })
 }
 
-function resolveVendor(provider: Provider): VoiceVendorId {
-  if (matchesPreset(provider, SystemProviderIds.openai)) return 'openai'
-  if (isGeminiProvider(provider)) return 'gemini'
-  if (matchesPreset(provider, SystemProviderIds['volcengine-speech'])) return 'volcengine'
-  if (matchesPreset(provider, SystemProviderIds.elevenlabs)) return 'elevenlabs'
-  if (
-    matchesPreset(provider, SystemProviderIds.minimax) ||
-    matchesPreset(provider, SystemProviderIds['minimax-global'])
-  )
-    return 'minimax'
-  if (matchesPreset(provider, SystemProviderIds.deepseek)) return 'deepseek'
-  return 'openai-compatible'
-}
-
 function resolveCloudModel(id: string) {
   if (!isCloudVoiceModelId(id)) throw new VoiceRuntimeError('unsupported')
   const { providerId, modelId } = parseUniqueModelId(id)
@@ -75,7 +61,7 @@ function resolveCloudModel(id: string) {
     const model = modelService.getByKey(providerId, modelId)
     const provider = providerService.getByProviderId(providerId)
     if (!model.isEnabled || !provider.isEnabled) throw new VoiceRuntimeError('unsupported')
-    return { model, provider, vendorId: resolveVendor(provider), apiModelId: model.apiModelId ?? modelId }
+    return { model, provider, vendorId: resolveCloudVoiceVendor(provider), apiModelId: model.apiModelId ?? modelId }
   } catch (error) {
     if (isDataApiNotFoundError(error)) throw new VoiceRuntimeError('model_required')
     throw error
@@ -86,16 +72,6 @@ type CloudModel = ReturnType<typeof resolveCloudModel>
 
 function isOpenAiAudio(vendorId: VoiceVendorId): vendorId is 'openai' | 'openai-compatible' {
   return vendorId === 'openai' || vendorId === 'openai-compatible'
-}
-
-function supportsSpeech({ model, vendorId }: CloudModel) {
-  return isTextToSpeechModel(model) && !isRealtimeModel(model) && vendorId !== 'gemini' && vendorId !== 'deepseek'
-}
-
-function supportsTranscription(
-  target: CloudModel
-): target is CloudModel & { vendorId: 'openai' | 'openai-compatible' } {
-  return isOpenAiAudio(target.vendorId) && isSpeechToTextModel(target.model) && !isRealtimeModel(target.model)
 }
 
 function mapCloudError(error: unknown, signal?: AbortSignal): VoiceRuntimeError {
@@ -135,7 +111,7 @@ function resolveConnection({ provider, vendorId, apiModelId }: CloudModel, endpo
   return { baseUrl, appId, resourceId, headers }
 }
 
-function resolveCredential(target: CloudModel, endpoint: EndpointType): VoiceCredential {
+function resolveCredential(target: CloudModel, endpoint?: EndpointType): VoiceCredential {
   const { headers, ...connection } = resolveConnection(target, endpoint)
   const apiKey = providerService.getRotatedApiKey(target.provider.id).trim()
   if (!apiKey) throw new VoiceRuntimeError('unauthorized')
@@ -168,11 +144,13 @@ export function getCloudVoiceStatus(modelId: string): OutputFor<'ai.voice.model.
 }
 
 export function resolveCloudSpeechCapabilities(modelId: string) {
-  return supportsSpeech(resolveCloudModel(modelId)) ? speechCapabilities : []
+  const { model, vendorId } = resolveCloudModel(modelId)
+  return supportsCloudSpeech(model, vendorId) ? speechCapabilities : []
 }
 
 export function resolveCloudTranscriptionCapabilities(modelId: string) {
-  return supportsTranscription(resolveCloudModel(modelId)) ? transcriptionCapabilities : []
+  const { model, vendorId } = resolveCloudModel(modelId)
+  return supportsCloudTranscription(model, vendorId) ? transcriptionCapabilities : []
 }
 
 export function resolveCloudSpeechConfiguration(
@@ -181,7 +159,7 @@ export function resolveCloudSpeechConfiguration(
   const selection = { ...input, speed: input.speed ?? DEFAULT_SPEECH_SPEED }
   try {
     const target = resolveCloudModel(input.modelId)
-    if (!supportsSpeech(target)) throw new VoiceRuntimeError('unsupported')
+    if (!supportsCloudSpeech(target.model, target.vendorId)) throw new VoiceRuntimeError('unsupported')
     const vendor = getVoiceVendor(target.vendorId)
     const voice =
       input.voice ??
@@ -198,7 +176,7 @@ export function resolveCloudTranscriptionConfiguration(
 ): OutputFor<'ai.voice.transcription.resolve'> {
   try {
     const target = resolveCloudModel(input.modelId)
-    if (!supportsTranscription(target)) throw new VoiceRuntimeError('unsupported')
+    if (!supportsCloudTranscription(target.model, target.vendorId)) throw new VoiceRuntimeError('unsupported')
     return {
       ...input,
       capabilities: { transcription: transcriptionCapabilities },
@@ -216,11 +194,16 @@ export async function listCloudVoices(
   try {
     checkAbort(signal)
     const target = resolveCloudModel(modelId)
-    if (!isTextToSpeechModel(target.model)) throw new VoiceRuntimeError('unsupported')
+    const realtime = isRealtimeModel(target.model)
+    if (!realtime && !isTextToSpeechModel(target.model)) throw new VoiceRuntimeError('unsupported')
+    const credential =
+      realtime && !getVoiceVendor(target.vendorId).supportsVoiceDiscovery
+        ? {}
+        : resolveCredential(target, realtime ? undefined : ENDPOINT_TYPE.OPENAI_TEXT_TO_SPEECH)
     const voices = await discoverVoiceVoices(
       {
         vendorId: target.vendorId,
-        credential: resolveCredential(target, ENDPOINT_TYPE.OPENAI_TEXT_TO_SPEECH),
+        credential,
         signal
       },
       transport
@@ -315,7 +298,7 @@ export function startCloudSpeech(
   try {
     checkAbort(signal)
     target = resolveCloudModel(modelId)
-    if (!supportsSpeech(target)) throw new VoiceRuntimeError('unsupported')
+    if (!supportsCloudSpeech(target.model, target.vendorId)) throw new VoiceRuntimeError('unsupported')
     adapter = createSpeechAdapter(target.vendorId, resolveCredential(target, ENDPOINT_TYPE.OPENAI_TEXT_TO_SPEECH))
   } catch (error) {
     throw mapCloudError(error, signal)
@@ -416,9 +399,14 @@ export function startCloudTranscription(
     try {
       checkAbort(lifetime)
       const target = resolveCloudModel(modelId)
-      if (!supportsTranscription(target)) throw new VoiceRuntimeError('unsupported')
+      const { model, vendorId } = target
+      if (!supportsCloudTranscription(model, vendorId)) throw new VoiceRuntimeError('unsupported')
       const credential = resolveCredential(target, ENDPOINT_TYPE.OPENAI_AUDIO_TRANSCRIPTION)
-      const adapter = createOpenAiSttBatchAdapter(credential, transport, target.vendorId)
+      const adapter = createOpenAiSttBatchAdapter(
+        credential,
+        transport,
+        vendorId === 'openai' ? 'openai' : 'openai-compatible'
+      )
       const mimeType = input.mimeType ?? 'audio/wav'
       const result = await adapter.transcribe({
         audio: input.audio,
