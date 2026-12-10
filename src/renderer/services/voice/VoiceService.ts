@@ -507,7 +507,7 @@ export class VoiceService {
     return this.invoke(() => this.ipc.request('ai.voice.media.open_settings', { kind }))
   }
 
-  listScreenSources() {
+  listScreenCaptureSources() {
     return this.invoke(() => this.ipc.request('ai.voice.screen.sources'))
   }
 

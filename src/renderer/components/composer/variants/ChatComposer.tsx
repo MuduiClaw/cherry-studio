@@ -121,6 +121,7 @@ import {
   hasUnsyncedComposerAttachments
 } from './shared/composerQueuedPayload'
 import { useComposerQuoteInsertion } from './shared/composerQuote'
+import { ComposerRealtimeButton } from './shared/ComposerRealtimeButton'
 import { type ComposerToolbarCustomTool, ComposerToolbarShortcuts } from './shared/ComposerToolbarShortcuts'
 import { useComposerFileCapabilities } from './shared/useComposerFileCapabilities'
 import { useComposerKnowledgeBaseScope } from './shared/useComposerKnowledgeBaseScope'
@@ -2079,6 +2080,9 @@ const ChatComposerInner = ({
       ) : null}
       <ChatComposerContextUsage usage={contextUsage} />
       <ComposerDictationButton inputAdapter={inputAdapter} />
+      {topicId && layerActive && (
+        <ComposerRealtimeButton topicId={topicId} assistantId={selectedAssistantId ?? undefined} />
+      )}
     </>
   )
 

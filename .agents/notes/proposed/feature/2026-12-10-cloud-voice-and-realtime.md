@@ -59,3 +59,15 @@ Extend the existing voice boundaries without adding new global singleton `*Servi
 ## Risks
 
 Unblocking audio and realtime models in `listModels.ts` could affect chat model pickers or API gateway model routing if any consumer misses `isNonChatModel` / `endpointImpliedCapability` guards. OpenAI WebRTC ephemeral tokens, OS screen/camera permissions across macOS/Windows/Linux, and real-device AEC require Electron runtime verification in addition to mocked unit tests.
+
+## Evidence
+
+- **AC1** — The voice-runtime package passed 19 unit tests, its dependency boundary check, and Changesets validation against `voice/spec`. The four public entry points imported from the existing `dist` artifacts.
+- **AC2–AC3** — Main unit suites covered model pull and gateway exclusion, provider-backed cloud STT/TTS selection, and the voice execution path. Model selector and provider list renderer suites covered the affected display consumers.
+- **AC4** — The two `VoiceSettings` renderer suites covered settings for provider voice models, including realtime options.
+- **AC5–AC7** — Main voice session and realtime suites covered leases, teardown, transport setup, delegation, and transcript persistence. Renderer controller tests covered WebRTC negotiation and WebSocket fallback, reconnect, playback interruption, text and image forwarding, and live microphone replacement.
+- **AC8** — Renderer tests covered composer eligibility and call context, the realtime capability tooltip, dual transcripts, reconnect state, keyboard controls, device and screen selection, permission guidance, and teardown.
+
+Local validation passed 276 tests across six Main suites and 401 tests across 19 renderer suites. Web type checking, Oxlint, formatting, and localization checks passed. The locale catalog contains 41 new entries in each of 18 languages.
+
+Live Electron calls with provider credentials, operating-system permission prompts, and real-device acoustic echo cancellation remain open. Package export checks used the existing build artifacts.

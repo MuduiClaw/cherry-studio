@@ -679,6 +679,7 @@ vi.mock('@shared/utils/model', async (importOriginal) => {
       currentModel?.capabilities.includes(MODEL_CAPABILITY.FUNCTION_CALL) ?? false,
     isGPT5SeriesReasoningModel: actual.isGPT5SeriesReasoningModel,
     isNonChatModel: (currentModel?: Model) => currentModel?.capabilities.includes(MODEL_CAPABILITY.RERANK) ?? false,
+    isRealtimeModel: actual.isRealtimeModel,
     isReasoningModel: (currentModel?: Model) =>
       currentModel?.capabilities.includes(MODEL_CAPABILITY.REASONING) ?? false,
     isVideoModel: actual.isVideoModel,
